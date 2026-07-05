@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Search, SlidersHorizontal, Bell } from 'lucide-react'
 import { Shell } from '../components/layout/Shell'
-import { SpotCard, MiniCard, SkeletonCard, SkeletonMini, SectionRow } from '../components/ui'
+import { SpotCard, MiniCard, SkeletonCard, SkeletonMini, SectionRow, Wordmark } from '../components/ui'
 import { useAuth } from '../context/AuthContext'
 import { getNearbySpots, searchSpots } from '../lib/firestore'
 import { CATEGORIES, SEED_SPOTS } from '../lib/data'
@@ -50,9 +50,7 @@ export function HomePage() {
         className="flex items-center justify-between px-[18px] pt-4 pb-3.5"
         style={{ borderBottom: '0.5px solid rgba(255,255,255,0.06)' }}
       >
-        <div className="text-[15px] font-semibold" style={{ letterSpacing: '-0.02em', color: '#EFEFED' }}>
-          kain<span style={{ color: '#E8622A' }}>na</span>
-        </div>
+        <Wordmark size={15} />
         <div className="flex items-center gap-2">
           <button className="btn-icon" aria-label="Notifications">
             <Bell size={15} strokeWidth={1.8} />
