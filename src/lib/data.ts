@@ -1,4 +1,4 @@
-import type { Spot, Review } from '../types'
+import type { Spot, Review, GeoPoint } from '../types'
 
 export const SEED_SPOTS: Omit<Spot, 'addedAt'>[] = [
   {
@@ -178,3 +178,20 @@ export const CITIES = [
   'Quezon City','Manila','Makati','Pasig','Taguig',
   'Mandaluyong','Caloocan','Parañaque','Pasay','Las Piñas',
 ]
+
+// Approximate city-hall / city-center coordinates.
+// Used ONLY as a fallback pin when a poster's device can't (or won't) share
+// a precise GPS location — so a spot at least lands in the right city instead
+// of every ungeolocated post collapsing onto one identical point on the map.
+export const CITY_CENTERS: Record<string, GeoPoint> = {
+  'Quezon City': { lat: 14.6760, lng: 121.0437 },
+  'Manila':      { lat: 14.5995, lng: 120.9842 },
+  'Makati':      { lat: 14.5547, lng: 121.0244 },
+  'Pasig':       { lat: 14.5764, lng: 121.0851 },
+  'Taguig':      { lat: 14.5176, lng: 121.0509 },
+  'Mandaluyong': { lat: 14.5794, lng: 121.0359 },
+  'Caloocan':    { lat: 14.6507, lng: 120.9829 },
+  'Parañaque':   { lat: 14.4793, lng: 121.0198 },
+  'Pasay':       { lat: 14.5378, lng: 121.0014 },
+  'Las Piñas':   { lat: 14.4499, lng: 120.9829 },
+}
