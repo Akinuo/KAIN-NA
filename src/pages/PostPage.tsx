@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ArrowLeft, Camera, X, Upload, MapPin, Loader2 } from 'lucide-react'
 import { Shell } from '../components/layout/Shell'
@@ -6,7 +6,7 @@ import { StarRating } from '../components/ui'
 import { useAuth } from '../context/AuthContext'
 import { addSpot } from '../lib/firestore'
 import { uploadImage } from '../lib/cloudinary'
-import { CATEGORIES, BARANGAYS_QC, BARANGAYS_MANILA, CITIES } from '../lib/data'
+import { CATEGORIES, BARANGAYS_QC, BARANGAYS_MANILA, CITIES, CITY_CENTERS } from '../lib/data'
 import type { Category } from '../types'
 
 export function PostPage() {
@@ -41,7 +41,10 @@ export function PostPage() {
   }
 
   const getLocation = () => {
-    if (!navigator.geolocation) return
+    if (!navigator.geolocation) {
+      setGeoLabel('Location not supported on this device')
+      return
+    }
     setGeoLoading(true)
     navigator.geolocation.getCurrentPosition(
       pos => {
@@ -51,12 +54,21 @@ export function PostPage() {
         setGeoLoading(false)
       },
       () => {
-        setGeoLabel('Could not get location')
+        setGeoLabel('')
         setGeoLoading(false)
       },
       { timeout: 8000 }
     )
   }
+
+  // Ask for a precise location as soon as the poster lands here — the whole
+  // point of the page is to pin a spot, so prompting immediately (rather than
+  // waiting for a tap) means most posts get real GPS coordinates. The manual
+  // button below still works as a retry if this fails or is dismissed.
+  useEffect(() => {
+    getLocation()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   const handleSubmit = async () => {
     if (!user || !isValid) return
@@ -64,10 +76,14 @@ export function PostPage() {
     try {
       let imageUrl = ''
       if (image) imageUrl = await uploadImage(image)
+      // Fall back to that city's center (not one hardcoded point) when we
+      // don't have a real GPS fix, so posts still land in the right city
+      // instead of every ungeolocated spot stacking on the same pin.
+      const fallbackCoords = CITY_CENTERS[city] ?? CITY_CENTERS['Manila']
       await addSpot({
         name: name.trim(), category, description: description.trim(),
         barangay, city, address: address.trim(),
-        coords: coords ?? { lat: 14.5995, lng: 120.9842 },
+        coords: coords ?? fallbackCoords,
         imageUrl, addedBy: user.uid, addedByName: user.displayName ?? 'Anonymous',
         priceMin: parseInt(priceMin) || 0, priceMax: parseInt(priceMax) || 0,
       })
@@ -198,9 +214,9 @@ export function PostPage() {
               }
               <span>{geoLoading ? 'Getting location…' : geoLabel || 'Use my current location'}</span>
             </button>
-            {!coords && (
+            {!coords && !geoLoading && (
               <p className="text-[11px] mt-1.5" style={{ color: '#3E4047' }}>
-                Tap to pin your exact location on the map — makes it easier for others to find the spot.
+                Couldn't confirm your exact spot — tap above to retry, or we'll drop the pin near {city}'s center instead.
               </p>
             )}
           </div>

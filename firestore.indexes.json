@@ -1,17 +1,11 @@
 {
   "indexes": [
     {
-      "collectionGroup": "widgets",
+      "collectionGroup": "spots",
       "queryScope": "COLLECTION",
       "fields": [
-        {
-          "fieldPath": "foo",
-          "arrayConfig": "CONTAINS"
-        },
-        {
-          "fieldPath": "bar",
-          "mode": "DESCENDING"
-        }
+        { "fieldPath": "category", "order": "ASCENDING" },
+        { "fieldPath": "avgRating", "order": "DESCENDING" }
       ]
     }
   ],

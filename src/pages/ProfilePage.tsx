@@ -1,7 +1,7 @@
 import { useNavigate } from 'react-router-dom'
 import { LogOut, ChevronRight, MapPin, Star, Shield } from 'lucide-react'
 import { Shell } from '../components/layout/Shell'
-import { Avatar } from '../components/ui'
+import { Avatar, Wordmark } from '../components/ui'
 import { useAuth } from '../context/AuthContext'
 
 export function ProfilePage() {
@@ -12,9 +12,7 @@ export function ProfilePage() {
     <Shell>
       <div className="flex flex-col items-center justify-center min-h-[80vh] px-8 gap-6 text-center">
         <div>
-          <div className="text-[26px] font-semibold mb-1.5" style={{ letterSpacing: '-0.03em', color: '#EFEFED' }}>
-            kain<span style={{ color: '#E8622A' }}>na</span>
-          </div>
+          <div className="mb-1.5"><Wordmark size={26} /></div>
           <p className="text-[13px] leading-relaxed" style={{ color: '#6B6C70' }}>
             Discover, review, and share the best<br />street food spots in the Philippines.
           </p>

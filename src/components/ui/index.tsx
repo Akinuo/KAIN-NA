@@ -3,6 +3,21 @@ import { useNavigate, useLocation } from 'react-router-dom'
 import type { Spot } from '../../types'
 import { getOptimizedUrl } from '../../lib/cloudinary'
 
+// ── Wordmark ────────────────────────────────────────────────────────────────
+// Shared across the top bar on Discover, Map, and Profile so the lockup
+// (font, tracking, accent split) can't drift out of sync between screens.
+
+export function Wordmark({ size = 15 }: { size?: number }) {
+  return (
+    <span
+      className="font-display font-semibold"
+      style={{ fontSize: size, letterSpacing: '-0.02em', color: '#EFEFED' }}
+    >
+      kain<span style={{ color: '#E8622A' }}>na</span>
+    </span>
+  )
+}
+
 // ── Bottom Navigation ──────────────────────────────────────────────────────
 
 export function BottomNav() {
@@ -181,7 +196,7 @@ export function MiniCard({ spot, onClick }: SpotCardProps) {
         </div>
         <div className="text-[11px] mb-1.5" style={{ color: '#3E4047' }}>{spot.barangay}</div>
         <div className="flex items-center gap-1.5">
-          <div className="w-1 h-1 rounded-full" style={{ background: '#E8622A' }} />
+          <div className="w-1 h-1 rounded-full" style={{ background: '#E8B34A' }} />
           <span className="text-[11px] font-semibold" style={{ color: '#EFEFED' }}>
             {spot.avgRating.toFixed(1)}
           </span>
@@ -199,7 +214,7 @@ export function MiniCard({ spot, onClick }: SpotCardProps) {
 export function RatingPill({ rating, count }: { rating: number; count: number }) {
   return (
     <div className="flex items-center gap-1.5">
-      <div className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ background: '#E8622A' }} />
+      <Star size={11} strokeWidth={0} fill="#E8B34A" className="flex-shrink-0" />
       <span className="text-[12px] font-semibold" style={{ color: '#EFEFED' }}>
         {rating.toFixed(1)}
       </span>
@@ -223,8 +238,8 @@ export function StarRating({ value, onChange }: { value: number; onChange: (n: n
           <Star
             size={18}
             strokeWidth={1.5}
-            fill={n <= value ? '#E8622A' : 'none'}
-            color={n <= value ? '#E8622A' : '#3E4047'}
+            fill={n <= value ? '#E8B34A' : 'none'}
+            color={n <= value ? '#E8B34A' : '#3E4047'}
           />
         </button>
       ))}

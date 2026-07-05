@@ -116,7 +116,7 @@ export function SpotDetailPage() {
           className="absolute bottom-3 right-3.5 px-2.5 py-1.5 rounded-lg text-center"
           style={{ background: 'rgba(12,13,15,0.8)', backdropFilter: 'blur(8px)', border: '0.5px solid rgba(255,255,255,0.1)' }}
         >
-          <div className="text-[18px] font-semibold leading-none" style={{ color: '#EFEFED', letterSpacing: '-0.02em' }}>
+          <div className="text-[18px] font-semibold leading-none" style={{ color: '#E8B34A', letterSpacing: '-0.02em' }}>
             {spot.avgRating.toFixed(1)}
           </div>
           <div className="text-[9px] font-semibold uppercase tracking-[0.07em] mt-0.5" style={{ color: '#3E4047' }}>
@@ -127,7 +127,7 @@ export function SpotDetailPage() {
 
       {/* Info */}
       <div className="px-[18px] pt-4 pb-4" style={{ borderBottom: '0.5px solid rgba(255,255,255,0.06)' }}>
-        <h1 className="text-[18px] font-semibold mb-1" style={{ letterSpacing: '-0.02em', color: '#EFEFED' }}>
+        <h1 className="text-[18px] font-semibold font-display mb-1" style={{ letterSpacing: '-0.01em', color: '#EFEFED' }}>
           {spot.name}
         </h1>
         <div className="flex items-center gap-1.5 text-[12px] mb-3" style={{ color: '#6B6C70' }}>
@@ -159,8 +159,8 @@ export function SpotDetailPage() {
         <div className="flex items-center gap-1.5 mb-4">
           {[1,2,3,4,5].map(n => (
             <Star key={n} size={14} strokeWidth={1.5}
-              fill={n <= avgStars ? '#E8622A' : 'none'}
-              color={n <= avgStars ? '#E8622A' : '#3E4047'}
+              fill={n <= avgStars ? '#E8B34A' : 'none'}
+              color={n <= avgStars ? '#E8B34A' : '#3E4047'}
             />
           ))}
           <span className="text-[12px] font-semibold ml-1" style={{ color: '#EFEFED' }}>
@@ -252,8 +252,8 @@ export function SpotDetailPage() {
                     <div className="flex items-center gap-1.5 text-[11px]" style={{ color: '#3E4047' }}>
                       {[1,2,3,4,5].map(n => (
                         <Star key={n} size={10} strokeWidth={1.5}
-                          fill={n <= r.rating ? '#E8622A' : 'none'}
-                          color={n <= r.rating ? '#E8622A' : '#3E4047'}
+                          fill={n <= r.rating ? '#E8B34A' : 'none'}
+                          color={n <= r.rating ? '#E8B34A' : '#3E4047'}
                         />
                       ))}
                       <span style={{ marginLeft: 2 }}>{timeAgo(r.createdAt)}</span>

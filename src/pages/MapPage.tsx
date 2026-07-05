@@ -1,8 +1,12 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Home, Plus, Bookmark, User, X, LocateFixed } from 'lucide-react'
+import { createRoot, type Root } from 'react-dom/client'
+import {
+  Home, Plus, Bookmark, User, X, LocateFixed,
+  Flame, Egg, Fish, CupSoda, IceCreamBowl, Soup, CakeSlice, UtensilsCrossed,
+} from 'lucide-react'
 import mapboxgl from 'mapbox-gl'
-import { RatingPill, Dot } from '../components/ui'
+import { RatingPill, Dot, Wordmark } from '../components/ui'
 import { subscribeToSpots } from '../lib/firestore'
 import { SEED_SPOTS, CATEGORIES } from '../lib/data'
 import { MAPBOX_TOKEN, MAPBOX_STYLE, DEFAULT_CENTER, DEFAULT_ZOOM } from '../lib/mapbox'
@@ -10,15 +14,36 @@ import type { Spot, Category } from '../types'
 
 mapboxgl.accessToken = MAPBOX_TOKEN
 
+// Each food category gets its own glyph inside the pin — a spot's category is
+// real, meaningful information, so the map communicates it at a glance instead
+// of every pin being an identical dot.
+const CATEGORY_ICON: Record<Category, typeof Flame> = {
+  'bbq-isaw': Flame,
+  'kwek-kwek': Egg,
+  fishball: Fish,
+  taho: CupSoda,
+  'halo-halo': IceCreamBowl,
+  carinderia: Soup,
+  dessert: CakeSlice,
+  other: UtensilsCrossed,
+}
+
+interface MarkerEntry {
+  marker: mapboxgl.Marker
+  spot: Spot
+  root: Root
+}
+
 // ── Marker factory ────────────────────────────────────────────────────────────
-// Returns a DOM element styled as our custom pin.
+// Returns a DOM element styled as our custom pin, with a small React root
+// mounted inside it rendering the category glyph.
 // `isNew` = true triggers a brief pulse animation for freshly added spots.
 
-function createMarkerEl(isNew = false): HTMLDivElement {
+function createMarkerEl(category: Category, isNew: boolean): { el: HTMLDivElement; root: Root } {
   const el = document.createElement('div')
   el.style.cssText = `
-    width: 34px;
-    height: 34px;
+    width: 32px;
+    height: 32px;
     border-radius: 50%;
     background: #17191D;
     border: 1.5px solid rgba(232,98,42,0.55);
@@ -31,15 +56,13 @@ function createMarkerEl(isNew = false): HTMLDivElement {
     position: relative;
   `
 
-  const dot = document.createElement('div')
-  dot.style.cssText = `
-    width: 9px;
-    height: 9px;
-    border-radius: 50%;
-    background: #E8622A;
-    transition: transform 0.18s;
-  `
-  el.appendChild(dot)
+  const iconHost = document.createElement('div')
+  iconHost.style.cssText = 'display:flex;align-items:center;justify-content:center;color:#E8622A;line-height:0;'
+  el.appendChild(iconHost)
+
+  const root = createRoot(iconHost)
+  const Icon = CATEGORY_ICON[category] ?? UtensilsCrossed
+  root.render(<Icon size={15} strokeWidth={2} />)
 
   // Pulse ring for new spots
   if (isNew) {
@@ -50,6 +73,7 @@ function createMarkerEl(isNew = false): HTMLDivElement {
       border-radius: 50%;
       border: 2px solid rgba(232,98,42,0.6);
       animation: kn-pulse 1.2s ease-out 3;
+      pointer-events: none;
     `
     el.appendChild(ring)
 
@@ -67,7 +91,7 @@ function createMarkerEl(isNew = false): HTMLDivElement {
     }
   }
 
-  return el
+  return { el, root }
 }
 
 function setMarkerActive(el: HTMLElement, active: boolean) {
@@ -81,9 +105,14 @@ export function MapPage() {
   const nav = useNavigate()
   const mapContainer = useRef<HTMLDivElement>(null)
   const mapRef       = useRef<mapboxgl.Map | null>(null)
-  // Map of spotId → { marker, spot }
-  const markerMapRef = useRef<Record<string, { marker: mapboxgl.Marker; spot: Spot }>>({})
+  // Map of spotId → { marker, spot, root }
+  const markerMapRef = useRef<Record<string, MarkerEntry>>({})
   const activeIdRef  = useRef<string | null>(null)
+  // IDs we've already placed on the map at some point this session. Populated
+  // the moment Firestore data arrives (see subscription effect below) so that
+  // "is this spot new" is answered by the data layer, not by whatever order
+  // the map's own 'load' event happens to fire in relative to Firestore.
+  const seenIdsRef   = useRef<Set<string>>(new Set())
 
   const [spots, setSpots]       = useState<Spot[]>([])
   const [category, setCategory] = useState<Category | 'all'>('all')
@@ -92,36 +121,26 @@ export function MapPage() {
   const [locating, setLocating] = useState(false)
 
   // ── Real-time Firestore subscription ───────────────────────────────────────
+  // Subscribed exactly once for the life of the component, independent of
+  // map-readiness. Whatever arrives in the FIRST snapshot is "already there";
+  // only spots that show up in a later snapshot are treated as genuinely new.
   useEffect(() => {
-    let seenIds = new Set<string>()
+    let isFirstSnapshot = true
 
     const unsub = subscribeToSpots(
       (incoming) => {
-        if (incoming.length === 0) {
-          setSpots(SEED_SPOTS as unknown as Spot[])
-          return
+        const list = incoming.length > 0 ? incoming : (SEED_SPOTS as unknown as Spot[])
+        if (isFirstSnapshot) {
+          list.forEach(s => seenIdsRef.current.add(s.id))
+          isFirstSnapshot = false
         }
-
-        setSpots(incoming)
-
-        // Determine which IDs are brand-new in this snapshot
-        const newIds = incoming
-          .filter(s => !seenIds.has(s.id))
-          .map(s => s.id)
-
-        incoming.forEach(s => seenIds.add(s.id))
-
-        // If map is ready, sync markers incrementally
-        if (mapRef.current && mapReady) {
-          syncMarkers(incoming, new Set(newIds))
-        }
+        setSpots(list)
       },
       () => setSpots(SEED_SPOTS as unknown as Spot[])
     )
 
     return () => unsub()
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mapReady])
+  }, [])
 
   // ── Init map ───────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -147,20 +166,26 @@ export function MapPage() {
 
     mapRef.current = map
     return () => {
+      Object.values(markerMapRef.current).forEach(({ marker, root }) => {
+        marker.remove()
+        queueMicrotask(() => root.unmount())
+      })
+      markerMapRef.current = {}
       map.remove()
       mapRef.current = null
-      markerMapRef.current = {}
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // ── When map becomes ready, do initial marker sync ─────────────────────────
+  // ── Sync markers whenever the spot list OR map-readiness changes ──────────
+  // Both conditions are re-checked together every time either one changes, so
+  // there's no window where fresh Firestore data arrives before the map is
+  // ready (or vice versa) and silently gets dropped on the floor.
   useEffect(() => {
-    if (mapReady && spots.length > 0) {
-      syncMarkers(spots, new Set()) // no "new" IDs on first render
-    }
+    if (!mapReady || !mapRef.current) return
+    syncMarkers(spots)
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mapReady])
+  }, [spots, mapReady])
 
   // ── Category filter: show/hide markers ────────────────────────────────────
   useEffect(() => {
@@ -177,24 +202,38 @@ export function MapPage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [category])
 
-  // ── Sync markers incrementally ─────────────────────────────────────────────
-  const syncMarkers = useCallback((allSpots: Spot[], newIds: Set<string>) => {
+  // ── Sync markers ────────────────────────────────────────────────────────────
+  const syncMarkers = useCallback((allSpots: Spot[]) => {
     const map = mapRef.current
     if (!map) return
 
-    const currentIds = new Set(Object.keys(markerMapRef.current))
+    const incomingIds = new Set(allSpots.map(s => s.id))
 
     allSpots.forEach(spot => {
-      if (spot.id in markerMapRef.current) {
-        // Update existing marker's stored spot data (e.g. rating changed)
-        const entry = markerMapRef.current[spot.id]
-        entry.spot = spot
+      const lat = spot.coords?.lat
+      const lng = spot.coords?.lng
+      // Guard against malformed/missing coordinates instead of letting a bad
+      // doc silently break marker placement (or crash mapbox-gl).
+      if (typeof lat !== 'number' || typeof lng !== 'number' || !Number.isFinite(lat) || !Number.isFinite(lng)) {
+        console.warn(`Spot "${spot.name}" (${spot.id}) has no valid coordinates — skipping pin.`)
         return
       }
 
-      // New spot — create marker
-      const isNew = newIds.has(spot.id)
-      const el = createMarkerEl(isNew)
+      if (spot.id in markerMapRef.current) {
+        // Update existing marker's stored spot data (e.g. rating changed) and
+        // re-anchor it in case its coordinates were edited.
+        const entry = markerMapRef.current[spot.id]
+        entry.spot = spot
+        entry.marker.setLngLat([lng, lat])
+        return
+      }
+
+      // New spot — create marker. Only spots that weren't part of the very
+      // first snapshot get the "just added" celebration treatment.
+      const isNew = !seenIdsRef.current.has(spot.id)
+      seenIdsRef.current.add(spot.id)
+
+      const { el, root } = createMarkerEl(spot.category, isNew)
       const visible = category === 'all' || spot.category === category
       el.style.display = visible ? 'flex' : 'none'
 
@@ -215,15 +254,15 @@ export function MapPage() {
       })
 
       const marker = new mapboxgl.Marker({ element: el, anchor: 'center' })
-        .setLngLat([spot.coords.lng, spot.coords.lat])
+        .setLngLat([lng, lat])
         .addTo(map)
 
-      markerMapRef.current[spot.id] = { marker, spot }
+      markerMapRef.current[spot.id] = { marker, spot, root }
 
       // If this is a freshly added spot, fly to it
       if (isNew) {
         map.flyTo({
-          center: [spot.coords.lng, spot.coords.lat],
+          center: [lng, lat],
           zoom: 15,
           speed: 1.4,
           curve: 1.2,
@@ -234,12 +273,15 @@ export function MapPage() {
     })
 
     // Remove markers for spots no longer in Firestore
-    currentIds.forEach(id => {
-      if (!allSpots.find(s => s.id === id)) {
-        markerMapRef.current[id]?.marker.remove()
+    Object.keys(markerMapRef.current).forEach(id => {
+      if (!incomingIds.has(id)) {
+        const entry = markerMapRef.current[id]
+        entry.marker.remove()
+        queueMicrotask(() => entry.root.unmount())
         delete markerMapRef.current[id]
       }
     })
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [category])
 
   // ── Select / deselect helpers ──────────────────────────────────────────────
@@ -315,12 +357,7 @@ export function MapPage() {
             borderBottom: '0.5px solid rgba(255,255,255,0.06)',
           }}
         >
-          <span
-            className="text-[15px] font-semibold"
-            style={{ letterSpacing: '-0.02em', color: '#EFEFED' }}
-          >
-            kain<span style={{ color: '#E8622A' }}>na</span>
-          </span>
+          <Wordmark size={15} />
           <div className="flex items-center gap-2">
             <span className="text-[12px]" style={{ color: '#6B6C70' }}>
               {filtered.length} spot{filtered.length !== 1 ? 's' : ''}
@@ -410,7 +447,7 @@ export function MapPage() {
               {/* Name + close */}
               <div className="flex items-start gap-2 mb-1">
                 <span
-                  className="flex-1 text-[15px] font-semibold"
+                  className="flex-1 text-[15px] font-semibold font-display"
                   style={{ color: '#EFEFED', letterSpacing: '-0.01em', lineHeight: 1.3 }}
                 >
                   {selected.name}

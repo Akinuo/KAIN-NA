@@ -79,7 +79,7 @@ export function SavedPage() {
                     <div className="flex items-center gap-1.5 text-[11px]" style={{ color: '#3E4047' }}>
                       <span>{spot.barangay}, {spot.city}</span>
                       <span>·</span>
-                      <div className="w-1 h-1 rounded-full" style={{ background: '#E8622A' }} />
+                      <div className="w-1 h-1 rounded-full" style={{ background: '#E8B34A' }} />
                       <span className="font-semibold" style={{ color: '#EFEFED' }}>{spot.avgRating.toFixed(1)}</span>
                     </div>
                   </div>
