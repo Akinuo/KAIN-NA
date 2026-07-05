@@ -1,0 +1,44 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Spots — anyone can read, only authenticated users can create
+    match /spots/{spotId} {
+      allow read: if true;
+      allow create: if request.auth != null
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.addedBy == request.auth.uid;
+      allow update: if request.auth != null
+        && (
+          // Owner can update their own spot
+          resource.data.addedBy == request.auth.uid
+          // Or only avgRating/reviewCount are being changed (by review trigger)
+          || (request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['avgRating', 'reviewCount']))
+        );
+      allow delete: if request.auth != null
+        && resource.data.addedBy == request.auth.uid;
+    }
+
+    // Reviews — anyone can read, only authenticated users can create their own
+    match /reviews/{reviewId} {
+      allow read: if true;
+      allow create: if request.auth != null
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.rating is int
+        && request.resource.data.rating >= 1
+        && request.resource.data.rating <= 5
+        && request.resource.data.text is string
+        && request.resource.data.text.size() > 0;
+      allow update, delete: if request.auth != null
+        && resource.data.userId == request.auth.uid;
+    }
+
+    // Users — only own profile
+    match /users/{userId} {
+      allow read: if true;
+      allow write: if request.auth != null && request.auth.uid == userId;
+    }
+  }
+}
