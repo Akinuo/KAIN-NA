@@ -19,7 +19,8 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore'
 import { db } from './firebase'
-import type { Spot, Review, Category } from '../types'
+import { distanceKm } from './geo'
+import type { Spot, Review, Category, GeoPoint } from '../types'
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -83,9 +84,27 @@ export async function getSpot(id: string): Promise<Spot | null> {
 
 export async function getNearbySpots(
   category: Category | 'all' = 'all',
-  count = 20
+  count = 20,
+  userLocation?: GeoPoint
 ): Promise<Spot[]> {
   const col = collection(db, 'spots')
+
+  if (userLocation) {
+    // Firestore has no native "order by distance" without geohashing the
+    // collection, which is overkill at this app's scale (one metro area,
+    // realistically low hundreds of spots at most). Fetch the candidate set
+    // and sort by actual haversine distance client-side instead of rating.
+    const q =
+      category === 'all'
+        ? query(col, limit(300))
+        : query(col, where('category', '==', category), limit(300))
+    const snap = await getDocs(q)
+    return snap.docs
+      .map(d => toSpot(d.id, d.data() as Record<string, unknown>))
+      .sort((a, b) => distanceKm(userLocation, a.coords) - distanceKm(userLocation, b.coords))
+      .slice(0, count)
+  }
+
   const q =
     category === 'all'
       ? query(col, orderBy('avgRating', 'desc'), limit(count))

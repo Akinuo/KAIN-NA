@@ -83,9 +83,10 @@ interface SpotCardProps {
   onClick: () => void
   saved?: boolean
   onToggleSave?: (e: React.MouseEvent) => void
+  distance?: string
 }
 
-export function SpotCard({ spot, onClick, saved, onToggleSave }: SpotCardProps) {
+export function SpotCard({ spot, onClick, saved, onToggleSave, distance }: SpotCardProps) {
   return (
     <div className="card mb-3" onClick={onClick}>
       {/* Image */}
@@ -157,6 +158,12 @@ export function SpotCard({ spot, onClick, saved, onToggleSave }: SpotCardProps) 
         </div>
         <div className="flex items-center gap-1 text-[12px] mb-2.5" style={{ color: '#6B6C70' }}>
           <span>{spot.barangay}, {spot.city}</span>
+          {distance && (
+            <>
+              <span>·</span>
+              <span style={{ color: '#9A9B9E' }}>{distance}</span>
+            </>
+          )}
         </div>
         <div className="flex items-center gap-2.5">
           <RatingPill rating={spot.avgRating} count={spot.reviewCount} />
@@ -176,7 +183,7 @@ export function SpotCard({ spot, onClick, saved, onToggleSave }: SpotCardProps) 
 
 // ── Mini Card — Grid ──────────────────────────────────────────────────────
 
-export function MiniCard({ spot, onClick }: SpotCardProps) {
+export function MiniCard({ spot, onClick, distance }: SpotCardProps) {
   return (
     <div className="card" onClick={onClick}>
       <div
@@ -211,7 +218,9 @@ export function MiniCard({ spot, onClick }: SpotCardProps) {
         >
           {spot.name}
         </div>
-        <div className="text-[11px] mb-1.5" style={{ color: '#3E4047' }}>{spot.barangay}</div>
+        <div className="text-[11px] mb-1.5" style={{ color: '#3E4047' }}>
+          {spot.barangay}{distance ? ` · ${distance}` : ''}
+        </div>
         <div className="flex items-center gap-1.5">
           <div className="w-1 h-1 rounded-full" style={{ background: '#E8B34A' }} />
           <span className="text-[11px] font-semibold" style={{ color: '#EFEFED' }}>
