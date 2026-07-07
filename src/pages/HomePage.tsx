@@ -1,12 +1,13 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Search, SlidersHorizontal, Bell } from 'lucide-react'
+import { Search, SlidersHorizontal, Bell, LocateFixed } from 'lucide-react'
 import { Shell } from '../components/layout/Shell'
 import { SpotCard, MiniCard, SkeletonCard, SkeletonMini, SectionRow, Wordmark } from '../components/ui'
 import { useAuth } from '../context/AuthContext'
 import { getNearbySpots, searchSpots, getSavedSpotIds, saveSpot, unsaveSpot } from '../lib/firestore'
+import { distanceKm, formatDistance } from '../lib/geo'
 import { CATEGORIES, SEED_SPOTS } from '../lib/data'
-import type { Spot, Category } from '../types'
+import type { Spot, Category, GeoPoint } from '../types'
 
 export function HomePage() {
   const nav = useNavigate()
@@ -17,6 +18,30 @@ export function HomePage() {
   const [loading, setLoading] = useState(true)
   const [searchResults, setSearchResults] = useState<Spot[] | null>(null)
   const [savedIds, setSavedIds] = useState<Set<string>>(new Set())
+  const [userLocation, setUserLocation] = useState<GeoPoint | null>(null)
+  const [locationStatus, setLocationStatus] = useState<'pending' | 'granted' | 'unavailable'>('pending')
+
+  const requestLocation = () => {
+    if (!navigator.geolocation) { setLocationStatus('unavailable'); return }
+    setLocationStatus('pending')
+    navigator.geolocation.getCurrentPosition(
+      pos => {
+        setUserLocation({ lat: pos.coords.latitude, lng: pos.coords.longitude })
+        setLocationStatus('granted')
+      },
+      () => setLocationStatus('unavailable'),
+      { timeout: 8000 }
+    )
+  }
+
+  // Try once, quietly, when Discover first opens — if location was already
+  // granted earlier (e.g. from posting a spot), this resolves instantly with
+  // no prompt. If it's denied or times out, the feed still works fine sorted
+  // by rating; a small "Enable location" link lets people retry any time.
+  useEffect(() => {
+    requestLocation()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   useEffect(() => {
     if (!user) { setSavedIds(new Set()); return }
@@ -47,11 +72,11 @@ export function HomePage() {
 
   useEffect(() => {
     setLoading(true)
-    getNearbySpots(category)
+    getNearbySpots(category, 20, userLocation ?? undefined)
       .then(d => setSpots(d.length > 0 ? d : (SEED_SPOTS as unknown as Spot[])))
       .catch(() => setSpots(SEED_SPOTS as unknown as Spot[]))
       .finally(() => setLoading(false))
-  }, [category])
+  }, [category, userLocation])
 
   useEffect(() => {
     if (!query.trim()) { setSearchResults(null); return }
@@ -70,6 +95,8 @@ export function HomePage() {
   const displayed = searchResults ?? spots
   const featured = displayed[0]
   const rest = displayed.slice(1)
+  const distanceFor = (spot: Spot) =>
+    userLocation ? formatDistance(distanceKm(userLocation, spot.coords)) : undefined
 
   return (
     <Shell>
@@ -160,6 +187,7 @@ export function HomePage() {
                 onClick={() => nav(`/spot/${s.id}`)}
                 saved={savedIds.has(s.id)}
                 onToggleSave={(e) => handleToggleSave(e, s.id)}
+                distance={distanceFor(s)}
               />
             ))}
             {searchResults.length === 0 && (
@@ -178,12 +206,23 @@ export function HomePage() {
           <>
             {featured && (
               <>
-                <SectionRow title="Near you" action="See map" onAction={() => nav('/map')} />
+                <SectionRow title={userLocation ? 'Near you' : 'Top rated'} action="See map" onAction={() => nav('/map')} />
+                {locationStatus === 'unavailable' && (
+                  <button
+                    onClick={requestLocation}
+                    className="flex items-center gap-1.5 mb-2.5 border-0 bg-transparent cursor-pointer p-0"
+                    style={{ color: '#6B6C70' }}
+                  >
+                    <LocateFixed size={11} strokeWidth={2} />
+                    <span className="text-[11px]">Enable location to sort by distance</span>
+                  </button>
+                )}
                 <SpotCard
                   spot={featured}
                   onClick={() => nav(`/spot/${featured.id}`)}
                   saved={savedIds.has(featured.id)}
                   onToggleSave={(e) => handleToggleSave(e, featured.id)}
+                  distance={distanceFor(featured)}
                 />
               </>
             )}
@@ -192,7 +231,7 @@ export function HomePage() {
                 <SectionRow title="More nearby" action="View all" />
                 <div className="grid grid-cols-2 gap-2 pb-4">
                   {rest.map(s => (
-                    <MiniCard key={s.id} spot={s} onClick={() => nav(`/spot/${s.id}`)} />
+                    <MiniCard key={s.id} spot={s} onClick={() => nav(`/spot/${s.id}`)} distance={distanceFor(s)} />
                   ))}
                 </div>
               </>
