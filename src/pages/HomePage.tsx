@@ -4,7 +4,7 @@ import { Search, SlidersHorizontal, Bell } from 'lucide-react'
 import { Shell } from '../components/layout/Shell'
 import { SpotCard, MiniCard, SkeletonCard, SkeletonMini, SectionRow, Wordmark } from '../components/ui'
 import { useAuth } from '../context/AuthContext'
-import { getNearbySpots, searchSpots } from '../lib/firestore'
+import { getNearbySpots, searchSpots, getSavedSpotIds, saveSpot, unsaveSpot } from '../lib/firestore'
 import { CATEGORIES, SEED_SPOTS } from '../lib/data'
 import type { Spot, Category } from '../types'
 
@@ -16,6 +16,34 @@ export function HomePage() {
   const [spots, setSpots] = useState<Spot[]>([])
   const [loading, setLoading] = useState(true)
   const [searchResults, setSearchResults] = useState<Spot[] | null>(null)
+  const [savedIds, setSavedIds] = useState<Set<string>>(new Set())
+
+  useEffect(() => {
+    if (!user) { setSavedIds(new Set()); return }
+    getSavedSpotIds(user.uid)
+      .then(ids => setSavedIds(new Set(ids)))
+      .catch(err => console.error(err))
+  }, [user])
+
+  const handleToggleSave = (e: React.MouseEvent, spotId: string) => {
+    e.stopPropagation() // don't also open the spot
+    if (!user) { nav('/profile'); return }
+    const isSaved = savedIds.has(spotId)
+    setSavedIds(prev => { // optimistic
+      const next = new Set(prev)
+      if (isSaved) next.delete(spotId)
+      else next.add(spotId)
+      return next
+    })
+    const revert = () => setSavedIds(prev => {
+      const next = new Set(prev)
+      if (isSaved) next.add(spotId)
+      else next.delete(spotId)
+      return next
+    })
+    const op = isSaved ? unsaveSpot(user.uid, spotId) : saveSpot(user.uid, spotId)
+    op.catch(err => { console.error(err); revert() })
+  }
 
   useEffect(() => {
     setLoading(true)
@@ -126,7 +154,13 @@ export function HomePage() {
               onAction={() => { setQuery(''); setSearchResults(null) }}
             />
             {searchResults.map(s => (
-              <SpotCard key={s.id} spot={s} onClick={() => nav(`/spot/${s.id}`)} />
+              <SpotCard
+                key={s.id}
+                spot={s}
+                onClick={() => nav(`/spot/${s.id}`)}
+                saved={savedIds.has(s.id)}
+                onToggleSave={(e) => handleToggleSave(e, s.id)}
+              />
             ))}
             {searchResults.length === 0 && (
               <EmptyState message="No spots match your search." cta="Post a find" onCta={() => nav('/post')} />
@@ -145,7 +179,12 @@ export function HomePage() {
             {featured && (
               <>
                 <SectionRow title="Near you" action="See map" onAction={() => nav('/map')} />
-                <SpotCard spot={featured} onClick={() => nav(`/spot/${featured.id}`)} />
+                <SpotCard
+                  spot={featured}
+                  onClick={() => nav(`/spot/${featured.id}`)}
+                  saved={savedIds.has(featured.id)}
+                  onToggleSave={(e) => handleToggleSave(e, featured.id)}
+                />
               </>
             )}
             {rest.length > 0 && (

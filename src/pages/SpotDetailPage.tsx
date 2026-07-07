@@ -3,7 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom'
 import { ArrowLeft, Bookmark, Share2, MapPin, Clock, Star } from 'lucide-react'
 import { Shell } from '../components/layout/Shell'
 import { StarRating, Avatar, Dot } from '../components/ui'
-import { getSpot, getReviews, addReview } from '../lib/firestore'
+import { getSpot, getReviews, addReview, saveSpot, unsaveSpot, isSpotSaved } from '../lib/firestore'
 import { uploadImage } from '../lib/cloudinary'
 import { SEED_SPOTS, SEED_REVIEWS } from '../lib/data'
 import { useAuth } from '../context/AuthContext'
@@ -18,6 +18,7 @@ export function SpotDetailPage() {
   const [reviews, setReviews] = useState<Review[]>([])
   const [loading, setLoading] = useState(true)
   const [saved, setSaved] = useState(false)
+  const [savePending, setSavePending] = useState(false)
   const [showForm, setShowForm] = useState(false)
   const [rating, setRating] = useState(5)
   const [reviewText, setReviewText] = useState('')
@@ -34,6 +35,33 @@ export function SpotDetailPage() {
       setReviews(r.length > 0 ? r : (SEED_REVIEWS.filter(x => x.spotId === id) as unknown as Review[]))
     }).finally(() => setLoading(false))
   }, [id])
+
+  // Whether this spot is already bookmarked — only meaningful for signed-in
+  // users, and only checked once we know both who they are and which spot
+  // we're looking at.
+  useEffect(() => {
+    if (!user || !id) { setSaved(false); return }
+    let cancelled = false
+    isSpotSaved(user.uid, id).then(v => { if (!cancelled) setSaved(v) })
+    return () => { cancelled = true }
+  }, [user, id])
+
+  const handleToggleSave = async () => {
+    if (!user) { nav('/profile'); return }
+    if (!spot || savePending) return
+    const next = !saved
+    setSaved(next) // optimistic
+    setSavePending(true)
+    try {
+      if (next) await saveSpot(user.uid, spot.id)
+      else await unsaveSpot(user.uid, spot.id)
+    } catch (e) {
+      console.error(e)
+      setSaved(!next) // revert on failure
+    } finally {
+      setSavePending(false)
+    }
+  }
 
   const submitReview = async () => {
     if (!user || !spot || !reviewText.trim()) return
@@ -95,10 +123,10 @@ export function SpotDetailPage() {
         {/* Actions top-right */}
         <div className="absolute top-3.5 right-3.5 flex gap-1.5">
           <button
-            onClick={() => setSaved(v => !v)}
+            onClick={handleToggleSave}
             className="w-8 h-8 rounded-lg flex items-center justify-center border-0 cursor-pointer"
             style={{ background: 'rgba(12,13,15,0.75)', backdropFilter: 'blur(8px)' }}
-            aria-label="Save"
+            aria-label={saved ? 'Remove from saved' : 'Save'}
           >
             <Bookmark size={15} color={saved ? '#E8622A' : '#EFEFED'} fill={saved ? '#E8622A' : 'none'} />
           </button>
@@ -179,7 +207,7 @@ export function SpotDetailPage() {
           >
             {showForm ? 'Cancel' : 'Write a review'}
           </button>
-          <button onClick={() => setSaved(v => !v)} className="btn-icon" aria-label="Bookmark">
+          <button onClick={handleToggleSave} className="btn-icon" aria-label={saved ? 'Remove from saved' : 'Bookmark'}>
             <Bookmark size={15} fill={saved ? '#E8622A' : 'none'} color={saved ? '#E8622A' : '#6B6C70'} />
           </button>
           <button className="btn-icon" aria-label="Share">
