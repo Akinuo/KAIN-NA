@@ -78,9 +78,14 @@ export function BottomNav() {
 
 // ── Spot Card — Featured ──────────────────────────────────────────────────
 
-interface SpotCardProps { spot: Spot; onClick: () => void }
+interface SpotCardProps {
+  spot: Spot
+  onClick: () => void
+  saved?: boolean
+  onToggleSave?: (e: React.MouseEvent) => void
+}
 
-export function SpotCard({ spot, onClick }: SpotCardProps) {
+export function SpotCard({ spot, onClick, saved, onToggleSave }: SpotCardProps) {
   return (
     <div className="card mb-3" onClick={onClick}>
       {/* Image */}
@@ -110,6 +115,18 @@ export function SpotCard({ spot, onClick }: SpotCardProps) {
           className="absolute inset-0"
           style={{ background: 'linear-gradient(to top, rgba(12,13,15,0.6) 0%, transparent 50%)' }}
         />
+
+        {/* Quick save */}
+        {onToggleSave && (
+          <button
+            onClick={onToggleSave}
+            className="absolute top-2.5 right-2.5 w-7 h-7 rounded-full flex items-center justify-center border-0 cursor-pointer"
+            style={{ background: 'rgba(12,13,15,0.75)', backdropFilter: 'blur(6px)' }}
+            aria-label={saved ? 'Remove from saved' : 'Save'}
+          >
+            <Bookmark size={13} fill={saved ? '#E8622A' : 'none'} color={saved ? '#E8622A' : '#EFEFED'} />
+          </button>
+        )}
 
         {/* Bottom-left label */}
         <div className="absolute bottom-2.5 left-3 flex items-center gap-1.5">

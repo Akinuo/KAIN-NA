@@ -1,12 +1,23 @@
+import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { LogOut, ChevronRight, MapPin, Star, Shield } from 'lucide-react'
 import { Shell } from '../components/layout/Shell'
 import { Avatar, Wordmark } from '../components/ui'
 import { useAuth } from '../context/AuthContext'
+import { getUserStats } from '../lib/firestore'
 
 export function ProfilePage() {
   const nav = useNavigate()
   const { user, signInWithGoogle, signOut } = useAuth()
+
+  const [stats, setStats] = useState<{ spotsAdded: number; reviewsWritten: number; savedCount: number } | null>(null)
+
+  useEffect(() => {
+    if (!user) return
+    getUserStats(user.uid)
+      .then(setStats)
+      .catch(err => console.error(err))
+  }, [user])
 
   if (!user) return (
     <Shell>
@@ -77,7 +88,11 @@ export function ProfilePage() {
 
       {/* Stats */}
       <div className="grid grid-cols-3" style={{ borderBottom: '0.5px solid rgba(255,255,255,0.06)' }}>
-        {[{ label: 'Spots', value: '0' }, { label: 'Reviews', value: '0' }, { label: 'Saved', value: '2' }].map(({ label, value }, i) => (
+        {[
+          { label: 'Spots',   value: stats ? String(stats.spotsAdded) : '–' },
+          { label: 'Reviews', value: stats ? String(stats.reviewsWritten) : '–' },
+          { label: 'Saved',   value: stats ? String(stats.savedCount) : '–' },
+        ].map(({ label, value }, i) => (
           <div key={label} className="flex flex-col items-center py-4 gap-0.5"
             style={{ borderRight: i < 2 ? '0.5px solid rgba(255,255,255,0.06)' : 'none' }}>
             <span className="text-[18px] font-semibold" style={{ color: '#EFEFED', letterSpacing: '-0.02em' }}>{value}</span>
@@ -96,15 +111,21 @@ export function ProfilePage() {
           ].map(({ label, sub, path }, i, arr) => (
             <div
               key={label}
-              className="flex items-center gap-3 px-3.5 py-3.5 cursor-pointer"
-              style={{ background: '#17191D', borderBottom: i < arr.length - 1 ? '0.5px solid rgba(255,255,255,0.06)' : 'none' }}
+              className="flex items-center gap-3 px-3.5 py-3.5"
+              style={{
+                background: '#17191D',
+                borderBottom: i < arr.length - 1 ? '0.5px solid rgba(255,255,255,0.06)' : 'none',
+                cursor: path ? 'pointer' : 'default',
+              }}
               onClick={() => path && nav(path)}
             >
               <div className="flex-1">
                 <div className="text-[13px] font-medium" style={{ color: '#EFEFED' }}>{label}</div>
                 <div className="text-[11px]" style={{ color: '#3E4047' }}>{sub}</div>
               </div>
-              <ChevronRight size={15} style={{ color: '#3E4047' }} />
+              {/* Only show a "tap for more" affordance where there's actually
+                  somewhere to go — My spots/My reviews don't have a page yet. */}
+              {path && <ChevronRight size={15} style={{ color: '#3E4047' }} />}
             </div>
           ))}
         </div>
