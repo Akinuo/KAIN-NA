@@ -3,7 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom'
 import { ArrowLeft, Bookmark, Share2, MapPin, Clock, Star } from 'lucide-react'
 import { Shell } from '../components/layout/Shell'
 import { StarRating, Avatar, Dot } from '../components/ui'
-import { getSpot, getReviews, addReview, saveSpot, unsaveSpot, isSpotSaved } from '../lib/firestore'
+import { getSpot, getReviews, addReview, saveSpot, unsaveSpot, isSpotSaved, getCooldownRemaining } from '../lib/firestore'
 import { uploadImage } from '../lib/cloudinary'
 import { SEED_SPOTS, SEED_REVIEWS } from '../lib/data'
 import { useAuth } from '../context/AuthContext'
@@ -24,6 +24,8 @@ export function SpotDetailPage() {
   const [reviewText, setReviewText] = useState('')
   const [reviewImage, setReviewImage] = useState<File | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  const [reviewCooldown, setReviewCooldown] = useState(0)
+  const [reviewError, setReviewError] = useState('')
 
   useEffect(() => {
     if (!id) return
@@ -63,16 +65,39 @@ export function SpotDetailPage() {
     }
   }
 
+  // Same proactive cooldown check as PostPage, but for reviews — checked
+  // once the form is actually opened rather than on page load, since most
+  // visitors never open it.
+  useEffect(() => {
+    if (!user || !showForm) return
+    getCooldownRemaining(user.uid, 'lastReviewPostedAt', 30).then(setReviewCooldown)
+  }, [user, showForm])
+
+  useEffect(() => {
+    if (reviewCooldown <= 0) return
+    const t = setInterval(() => setReviewCooldown(c => Math.max(0, c - 1)), 1000)
+    return () => clearInterval(t)
+  }, [reviewCooldown])
+
   const submitReview = async () => {
-    if (!user || !spot || !reviewText.trim()) return
+    if (!user || !spot || !reviewText.trim() || reviewCooldown > 0) return
     setSubmitting(true)
+    setReviewError('')
     try {
       let imageUrl: string | undefined
       if (reviewImage) imageUrl = await uploadImage(reviewImage)
       await addReview({ spotId: spot.id, userId: user.uid, userName: user.displayName ?? 'Anonymous', userAvatar: user.photoURL ?? undefined, rating, text: reviewText, imageUrl, language: 'mixed' })
       setReviews(r => [{ id: `local-${Date.now()}`, spotId: spot.id, userId: user.uid, userName: user.displayName ?? 'Anonymous', rating, text: reviewText, imageUrl, createdAt: new Date(), language: 'mixed' }, ...r])
       setShowForm(false); setReviewText(''); setRating(5); setReviewImage(null)
-    } catch (e) { console.error(e) } finally { setSubmitting(false) }
+    } catch (e: unknown) {
+      console.error(e)
+      const code = (e as { code?: string })?.code
+      setReviewError(
+        code === 'permission-denied'
+          ? "You're reviewing a little too quickly — give it a moment and try again."
+          : 'Something went wrong. Please try again.'
+      )
+    } finally { setSubmitting(false) }
   }
 
   if (loading) return (
@@ -243,12 +268,15 @@ export function SpotDetailPage() {
               <span className="text-[11px]" style={{ color: '#E8622A' }}>{reviewImage.name}</span>
             )}
           </div>
+          {reviewError && (
+            <p className="text-[12px] mb-3" style={{ color: '#E8622A' }}>{reviewError}</p>
+          )}
           <button
             className="btn-primary w-full"
             onClick={submitReview}
-            disabled={submitting || !reviewText.trim()}
+            disabled={submitting || !reviewText.trim() || reviewCooldown > 0}
           >
-            {submitting ? 'Posting…' : 'Post review'}
+            {submitting ? 'Posting…' : reviewCooldown > 0 ? `Wait ${reviewCooldown}s before reviewing again` : 'Post review'}
           </button>
         </div>
       )}

@@ -2,13 +2,36 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // ── Rate limiting ──────────────────────────────────────────────────────
+    // Soft cooldown against spam: a user can't create a new spot/review
+    // again until `seconds` have passed since users/{uid}.<field> (set by
+    // the client right after a successful post — see addSpot/addReview in
+    // src/lib/firestore.ts). No account doc yet, or no timestamp on it yet,
+    // means "never posted before" and is allowed through.
+    //
+    // Caveat, worth being explicit about: this app has no server-side
+    // component (no Cloud Functions), so this can only check state the
+    // client itself reports. A person calling the Firestore API directly
+    // (bypassing this app's UI) could write themselves an old timestamp on
+    // their own users/{uid} doc and skip the cooldown — that's a real limit
+    // of a rules-only, backend-less setup. What this DOES reliably stop is
+    // accidental double-posts and casual spam through the actual app, which
+    // covers the realistic threat model for a project this size.
+    function notRateLimited(field, seconds) {
+      let userPath = /databases/$(database)/documents/users/$(request.auth.uid);
+      return !exists(userPath)
+        || !(field in get(userPath).data)
+        || request.time > get(userPath).data[field] + duration.value(seconds, 's');
+    }
+
     // Spots — anyone can read, only authenticated users can create
     match /spots/{spotId} {
       allow read: if true;
       allow create: if request.auth != null
         && request.resource.data.name is string
         && request.resource.data.name.size() > 0
-        && request.resource.data.addedBy == request.auth.uid;
+        && request.resource.data.addedBy == request.auth.uid
+        && notRateLimited('lastSpotPostedAt', 60);
       allow update: if request.auth != null
         && (
           // Owner can update their own spot
@@ -30,7 +53,8 @@ service cloud.firestore {
         && request.resource.data.rating >= 1
         && request.resource.data.rating <= 5
         && request.resource.data.text is string
-        && request.resource.data.text.size() > 0;
+        && request.resource.data.text.size() > 0
+        && notRateLimited('lastReviewPostedAt', 30);
       allow update, delete: if request.auth != null
         && resource.data.userId == request.auth.uid;
     }
