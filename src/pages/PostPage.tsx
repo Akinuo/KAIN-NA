@@ -4,7 +4,7 @@ import { ArrowLeft, Camera, X, Upload, MapPin, Loader2 } from 'lucide-react'
 import { Shell } from '../components/layout/Shell'
 import { StarRating } from '../components/ui'
 import { useAuth } from '../context/AuthContext'
-import { addSpot } from '../lib/firestore'
+import { addSpot, addReview, getCooldownRemaining } from '../lib/firestore'
 import { uploadImage } from '../lib/cloudinary'
 import { CATEGORIES, BARANGAYS_QC, BARANGAYS_MANILA, CITIES, CITY_CENTERS } from '../lib/data'
 import type { Category } from '../types'
@@ -31,6 +31,7 @@ export function PostPage() {
   const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null)
   const [geoLoading, setGeoLoading] = useState(false)
   const [geoLabel, setGeoLabel] = useState('')
+  const [cooldown, setCooldown] = useState(0)
 
   const barangays = city === 'Quezon City' ? BARANGAYS_QC : city === 'Manila' ? BARANGAYS_MANILA : []
   const isValid = name.trim().length > 0 && barangay.trim().length > 0
@@ -70,8 +71,22 @@ export function PostPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  // Mirrors the cooldown enforced by firestore.rules — checked up front so
+  // the submit button can proactively show "wait Xs" instead of someone
+  // hitting a permission-denied error after filling out the whole form.
+  useEffect(() => {
+    if (!user) return
+    getCooldownRemaining(user.uid, 'lastSpotPostedAt', 60).then(setCooldown)
+  }, [user])
+
+  useEffect(() => {
+    if (cooldown <= 0) return
+    const t = setInterval(() => setCooldown(c => Math.max(0, c - 1)), 1000)
+    return () => clearInterval(t)
+  }, [cooldown])
+
   const handleSubmit = async () => {
-    if (!user || !isValid) return
+    if (!user || !isValid || cooldown > 0) return
     setSubmitting(true); setError('')
     try {
       let imageUrl = ''
@@ -80,16 +95,30 @@ export function PostPage() {
       // don't have a real GPS fix, so posts still land in the right city
       // instead of every ungeolocated spot stacking on the same pin.
       const fallbackCoords = CITY_CENTERS[city] ?? CITY_CENTERS['Manila']
-      await addSpot({
+      const spotId = await addSpot({
         name: name.trim(), category, description: description.trim(),
         barangay, city, address: address.trim(),
         coords: coords ?? fallbackCoords,
         imageUrl, addedBy: user.uid, addedByName: user.displayName ?? 'Anonymous',
         priceMin: parseInt(priceMin) || 0, priceMax: parseInt(priceMax) || 0,
       })
+      // The "your first review" fields above were being collected and
+      // silently dropped — actually submit them if the poster wrote one.
+      if (reviewText.trim()) {
+        await addReview({
+          spotId, userId: user.uid, userName: user.displayName ?? 'Anonymous',
+          rating, text: reviewText.trim(), language: 'mixed',
+        }).catch(err => console.error('Spot posted, but the first review failed to save:', err))
+      }
       nav('/map')
-    } catch (e) {
-      console.error(e); setError('Something went wrong. Please try again.')
+    } catch (e: unknown) {
+      console.error(e)
+      const code = (e as { code?: string })?.code
+      setError(
+        code === 'permission-denied'
+          ? "You're posting a little too quickly — give it a moment and try again."
+          : 'Something went wrong. Please try again.'
+      )
     } finally { setSubmitting(false) }
   }
 
@@ -127,11 +156,11 @@ export function PostPage() {
         </span>
         <button
           onClick={handleSubmit}
-          disabled={!isValid || submitting}
+          disabled={!isValid || submitting || cooldown > 0}
           className="text-[13px] font-semibold border-0 bg-transparent cursor-pointer"
-          style={{ color: isValid && !submitting ? '#E8622A' : '#3E4047' }}
+          style={{ color: isValid && !submitting && cooldown === 0 ? '#E8622A' : '#3E4047' }}
         >
-          {submitting ? 'Posting…' : 'Post'}
+          {submitting ? 'Posting…' : cooldown > 0 ? `${cooldown}s` : 'Post'}
         </button>
       </div>
 
@@ -280,9 +309,9 @@ export function PostPage() {
           className="btn-primary w-full mb-6"
           style={{ height: 42, borderRadius: 10 }}
           onClick={handleSubmit}
-          disabled={!isValid || submitting}
+          disabled={!isValid || submitting || cooldown > 0}
         >
-          {submitting ? 'Sharing…' : 'Share this find'}
+          {submitting ? 'Sharing…' : cooldown > 0 ? `Wait ${cooldown}s before posting again` : 'Share this find'}
         </button>
       </div>
     </Shell>

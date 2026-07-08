@@ -73,6 +73,14 @@ export async function addSpot(
     isVerified: false,
     addedAt: serverTimestamp(),
   })
+  // Marks when this user last posted a spot, so the create rule above can
+  // enforce a cooldown on their *next* attempt. Best-effort and sequential
+  // (not batched with the create above) on purpose: if this particular
+  // write happened to fail, the safer failure mode is "the next post isn't
+  // rate-limited" rather than risking a stuck timestamp that locks someone
+  // out of posting.
+  setDoc(doc(db, 'users', data.addedBy), { lastSpotPostedAt: serverTimestamp() }, { merge: true })
+    .catch(err => console.warn('Could not record post cooldown timestamp:', err))
   return ref.id
 }
 
@@ -155,6 +163,25 @@ export async function searchSpots(term: string): Promise<Spot[]> {
     )
 }
 
+// ── Rate-limit cooldowns ───────────────────────────────────────────────────────
+// Mirrors the cooldown enforced by firestore.rules (see notRateLimited there),
+// so the UI can show "post again in Xs" proactively instead of letting someone
+// hit a permission-denied error from the rules.
+
+/** Seconds remaining before the user can post again, or 0 if they're clear to post. */
+export async function getCooldownRemaining(
+  uid: string,
+  field: 'lastSpotPostedAt' | 'lastReviewPostedAt',
+  cooldownSeconds: number
+): Promise<number> {
+  const snap = await getDoc(doc(db, 'users', uid))
+  if (!snap.exists()) return 0
+  const ts = (snap.data() as Record<string, unknown>)[field] as Timestamp | undefined
+  if (!ts) return 0
+  const elapsed = (Date.now() - ts.toDate().getTime()) / 1000
+  return Math.max(0, Math.ceil(cooldownSeconds - elapsed))
+}
+
 // ── Reviews ───────────────────────────────────────────────────────────────────
 
 export async function addReview(
@@ -164,6 +191,9 @@ export async function addReview(
     ...data,
     createdAt: serverTimestamp(),
   })
+  // Same best-effort, non-blocking cooldown marker as addSpot above.
+  setDoc(doc(db, 'users', data.userId), { lastReviewPostedAt: serverTimestamp() }, { merge: true })
+    .catch(err => console.warn('Could not record review cooldown timestamp:', err))
 
   const spotRef = doc(db, 'spots', data.spotId)
   const spotSnap = await getDoc(spotRef)
