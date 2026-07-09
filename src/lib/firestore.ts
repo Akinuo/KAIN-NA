@@ -3,7 +3,6 @@ import {
   addDoc,
   setDoc,
   deleteDoc,
-  updateDoc,
   doc,
   getDoc,
   getDocs,
@@ -14,12 +13,13 @@ import {
   limit,
   onSnapshot,
   serverTimestamp,
-  increment,
+  runTransaction,
   Timestamp,
   type Unsubscribe,
 } from 'firebase/firestore'
 import { db } from './firebase'
 import { distanceKm } from './geo'
+import { rollingAverage } from './rating'
 import type { Spot, Review, Category, GeoPoint } from '../types'
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -195,18 +195,23 @@ export async function addReview(
   setDoc(doc(db, 'users', data.userId), { lastReviewPostedAt: serverTimestamp() }, { merge: true })
     .catch(err => console.warn('Could not record review cooldown timestamp:', err))
 
+  // Recompute the spot's average rating inside a transaction rather than a
+  // plain read-then-write. Two reviews submitted around the same moment
+  // would otherwise both read the same starting avgRating, and whichever
+  // update lands second would silently overwrite the first review's
+  // contribution to the average instead of the two combining correctly.
   const spotRef = doc(db, 'spots', data.spotId)
-  const spotSnap = await getDoc(spotRef)
-  if (spotSnap.exists()) {
+  await runTransaction(db, async (tx) => {
+    const spotSnap = await tx.get(spotRef)
+    if (!spotSnap.exists()) return
     const sd = spotSnap.data() as Record<string, unknown>
     const current = (sd.avgRating as number) ?? 0
     const count = (sd.reviewCount as number) ?? 0
-    const newAvg = (current * count + data.rating) / (count + 1)
-    await updateDoc(spotRef, {
-      avgRating: Math.round(newAvg * 10) / 10,
-      reviewCount: increment(1),
+    tx.update(spotRef, {
+      avgRating: rollingAverage(current, count, data.rating),
+      reviewCount: count + 1,
     })
-  }
+  })
 }
 
 export async function getReviews(spotId: string): Promise<Review[]> {
