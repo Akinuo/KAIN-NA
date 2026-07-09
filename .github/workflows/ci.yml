@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    name: Typecheck, lint, test, build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Typecheck + production build
+        # No .env / secrets needed here: Vite's build step bundles the app
+        # without executing it, so the runtime env-var checks in
+        # lib/firebase.ts, lib/cloudinary.ts, and lib/mapbox.ts only run
+        # later, in an actual browser — not during this build. (Those checks
+        # are also written to avoid a separate, nastier issue where an unset
+        # env var can make esbuild/Rollup silently tree-shake away unrelated
+        # parts of the bundle — see the comments in those files.)
+        run: npm run build
